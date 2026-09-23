@@ -268,6 +268,12 @@
   font-size: 16px; font-family: inherit; color: #16233a; background: #fff;
 }
 .tex-dir-search:focus { outline: none; border-color: #1355c7; }
+.tex-dir-country {
+  flex: 0 0 auto; min-width: 180px;
+  border: 1px solid #d9d4cb; border-radius: 4px; padding: 12px 14px; line-height: 1.4;
+  font-size: 15px; font-family: inherit; color: #16233a; background: #fff;
+}
+.tex-dir-country:focus { outline: none; border-color: #1355c7; }
 .tex-dir-count { font-size: 14px; color: #8a94a6; white-space: nowrap; }
 
 .tex-dir-grid {

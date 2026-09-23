@@ -22,6 +22,13 @@ const state = {
 function onChange(fn) { state.listeners.add(fn); return () => state.listeners.delete(fn); }
 function emit() { state.listeners.forEach(fn => fn()); }
 
+const COUNTRIES = ["United States", "Canada", "Mexico", "United Kingdom", "Ireland", "Australia",
+  "New Zealand", "South Africa", "Nigeria", "Kenya", "Ghana", "India", "Pakistan", "Philippines",
+  "Singapore", "China", "Hong Kong", "Japan", "South Korea", "Taiwan", "Israel", "Turkey",
+  "United Arab Emirates", "Saudi Arabia", "Germany", "France", "Netherlands", "Belgium", "Spain",
+  "Portugal", "Italy", "Sweden", "Norway", "Denmark", "Finland", "Iceland", "Poland", "Greece",
+  "Brazil", "Argentina", "Chile", "Colombia", "Peru", "Jamaica", "Puerto Rico"];
+
 const profileComplete = p =>
   !!(p && p.photo_url && p.institution && p.role && p.interests && p.interests.length);
 
@@ -364,6 +371,10 @@ function profileModal(afterSave) {
         <div class="tex-f"><label for="tex-i">Institution or organization</label>
           <input class="tex-in" id="tex-i" value="${esc(p.institution || "")}"
             placeholder="Old Dominion University" required></div>
+        <div class="tex-f"><label for="tex-co">Country</label>
+          <input class="tex-in" id="tex-co" list="tex-co-list" autocomplete="country-name"
+            value="${esc(p.country || "")}" placeholder="United States" required>
+          <datalist id="tex-co-list">${COUNTRIES.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
         <div class="tex-f"><label for="tex-r">Role</label>
           <input class="tex-in" id="tex-r" value="${esc(p.role || "")}"
             placeholder="Professor of Teacher Education" required></div>
@@ -427,6 +438,7 @@ function profileModal(afterSave) {
       e.preventDefault();
       const inst = slot.querySelector("#tex-i").value.trim();
       const role = slot.querySelector("#tex-r").value.trim();
+      const country = slot.querySelector("#tex-co").value.trim();
       const ints = slot.querySelector("#tex-int").value.split(",").map(s => s.trim()).filter(Boolean);
       const about = slot.querySelector("#tex-about").value.trim();
       const links = slot.querySelector("#tex-links").value.split(/\n+/)
@@ -436,8 +448,8 @@ function profileModal(afterSave) {
       const contactOk = slot.querySelector("#tex-contact").checked;
       const cropped = cropper.ready() ? await cropper.blob() : null;
 
-      if (!inst || !role || !ints.length)
-        return setMsg(slot, "tex-err", "Institution, role, and at least one area of interest, please.");
+      if (!inst || !country || !role || !ints.length)
+        return setMsg(slot, "tex-err", "Institution, country, role, and at least one area of interest, please.");
       if (!cropped && !p.photo_url)
         return setMsg(slot, "tex-err", "A photograph, please — this is a room of colleagues.");
 
@@ -460,7 +472,7 @@ function profileModal(afterSave) {
 
       const { error } = await sb.from("profiles")
         .update({
-          institution: inst, role, interests: ints, photo_url: photo,
+          institution: inst, country, role, interests: ints, photo_url: photo,
           about: about || null, links, looking_for: lf,
           contact_ok: contactOk,
           contact_email: contactOk ? (state.user.email || null) : null
@@ -747,6 +759,7 @@ class TexMembers extends HTMLElement {
   connectedCallback() {
     this.className = "tex-dir";
     this.q = "";
+    this.country = "";
     this.members = [];
     this.loaded = false;
     this.unsub = onChange(() => this.render());
@@ -756,7 +769,7 @@ class TexMembers extends HTMLElement {
 
   async load() {
     const { data } = await sb.from("profiles")
-      .select("id, full_name, photo_url, institution, role, interests, about, links, looking_for, contact_ok, contact_email")
+      .select("id, full_name, photo_url, institution, country, role, interests, about, links, looking_for, contact_ok, contact_email")
       .not("institution", "is", null)
       .order("full_name", { ascending: true });
     this.members = data || [];
@@ -765,9 +778,10 @@ class TexMembers extends HTMLElement {
   }
 
   matches(m) {
+    if (this.country && (m.country || "") !== this.country) return false;
     const q = this.q.trim().toLowerCase();
     if (!q) return true;
-    return [m.full_name, m.institution, m.role, m.about,
+    return [m.full_name, m.institution, m.country, m.role, m.about,
             ...(m.interests || []), ...(m.looking_for || [])]
       .filter(Boolean).join(" ").toLowerCase().includes(q);
   }
@@ -789,11 +803,16 @@ class TexMembers extends HTMLElement {
     }
 
     const list = this.members.filter(m => this.matches(m));
+    const countries = [...new Set(this.members.map(m => m.country).filter(Boolean))].sort();
 
     this.innerHTML = `
       <div class="tex-dir-bar">
         <input class="tex-dir-search" type="search" value="${esc(this.q)}"
-          placeholder="Search by name, institution, role, interest, or what someone is looking for">
+          placeholder="Search by name, institution, country, role, interest, or what someone is looking for">
+        <select class="tex-dir-country" aria-label="Filter by country">
+          <option value="">All countries</option>
+          ${countries.map(c => `<option value="${esc(c)}"${c === this.country ? " selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
         <div class="tex-dir-count">${list.length === this.members.length
           ? `${this.members.length} member${this.members.length === 1 ? "" : "s"}`
           : `${list.length} of ${this.members.length}`}</div>
@@ -801,7 +820,7 @@ class TexMembers extends HTMLElement {
       </div>
       ${!this.loaded ? `<div class="tex-dir-note">Loading…</div>` : ""}
       ${this.loaded && list.length === 0 ? `<div class="tex-dir-note">
-        ${this.q ? "No one matches that search yet." : "No members with completed profiles yet."}
+        ${this.q || this.country ? "No one matches that search yet." : "No members with completed profiles yet."}
       </div>` : ""}
       <div class="tex-dir-grid">${list.map(m => this.cardHTML(m)).join("")}</div>`;
 
@@ -816,6 +835,8 @@ class TexMembers extends HTMLElement {
         next.setSelectionRange(pos, pos);
       };
     }
+    const sel = this.querySelector(".tex-dir-country");
+    if (sel) sel.onchange = e => { this.country = e.target.value; this.render(); };
     this.wire();
   }
 
@@ -830,7 +851,7 @@ class TexMembers extends HTMLElement {
             <div class="tex-dir-name">${esc(m.full_name)}${mine
               ? ` <span class="tex-dir-you">you</span>` : ""}</div>
             <div class="tex-dir-role">${esc(m.role || "")}</div>
-            <div class="tex-dir-inst">${esc(m.institution || "")}</div>
+            <div class="tex-dir-inst">${esc([m.institution, m.country].filter(Boolean).join(" · "))}</div>
           </div>
         </div>
         ${m.about ? `<p class="tex-dir-about">${esc(m.about)}</p>` : ""}
